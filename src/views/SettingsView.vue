@@ -16,6 +16,8 @@ const message = ref("");
 const error = ref("");
 const saving = ref(false);
 const ready = ref(false);
+const pendingDelete = ref<SitePublic | null>(null);
+const deleting = ref(false);
 let unlisten: (() => void) | undefined;
 let persistTimer: number | undefined;
 
@@ -124,15 +126,32 @@ async function saveSite() {
   }
 }
 
-async function removeSite(site: SitePublic) {
-  if (!confirm(`确认删除站点「${site.name}」？`)) return;
+function removeSite(site: SitePublic) {
+  error.value = "";
+  message.value = "";
+  pendingDelete.value = site;
+}
+
+function cancelRemove() {
+  if (deleting.value) return;
+  pendingDelete.value = null;
+}
+
+async function confirmRemove() {
+  const site = pendingDelete.value;
+  if (!site || deleting.value) return;
+  deleting.value = true;
+  error.value = "";
   try {
     await deleteSite(site.id);
     if (form.id === site.id) resetForm();
+    pendingDelete.value = null;
     await load();
     message.value = "已删除";
   } catch (e) {
     error.value = String(e);
+  } finally {
+    deleting.value = false;
   }
 }
 
@@ -481,6 +500,31 @@ onUnmounted(() => {
           </div>
         </div>
       </section>
+    </div>
+
+    <div
+      v-if="pendingDelete"
+      class="confirm-mask"
+      @click.self="cancelRemove"
+    >
+      <div
+        class="confirm-box"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-site-title"
+        @keydown.esc="cancelRemove"
+      >
+        <strong id="delete-site-title">删除站点</strong>
+        <p>确认删除站点「{{ pendingDelete.name }}」？</p>
+        <div class="acts">
+          <button class="btn" type="button" :disabled="deleting" @click="cancelRemove">
+            取消
+          </button>
+          <button class="btn danger" type="button" :disabled="deleting" @click="confirmRemove">
+            {{ deleting ? "删除中…" : "删除" }}
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -893,6 +937,40 @@ onUnmounted(() => {
 
 .btn:disabled {
   opacity: 0.45;
+}
+
+.confirm-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.confirm-box {
+  width: min(360px, calc(100vw - 48px));
+  padding: 16px;
+  border-radius: 14px;
+  background: #1c2030;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
+.confirm-box strong {
+  display: block;
+  font-size: 14px;
+}
+
+.confirm-box p {
+  margin: 8px 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.confirm-box .acts {
+  justify-content: flex-end;
 }
 
 .editor {
